@@ -22,7 +22,10 @@ You have 75 seconds per hand. Once you find a solution, you can lock in the poin
 
 - **Daily:** five hands a day, the same for everyone.
 - **Practice:** as many random games as you like.
-- **Share a phone:** 2 to 4 players take turns on the same cards. If two players solve a hand the same way, they both get zero.
+- **Play with friends:** start a room and share the four-letter code. Everyone plays the same cards at once on their own phone.
+- **Share a phone:** 2 to 4 players take turns on the same cards.
+
+With friends, if two players solve a hand the same way, they both get zero.
 
 Finding 100-point solutions unlocks new characters, and playing the daily on consecutive days builds a streak.
 
@@ -38,11 +41,13 @@ This is an estimate, not data from real players.
 
 **Dealing the daily game.** The date is the seed for a small random number generator, so everyone gets the same cards without a server. Hands with too few solutions are dealt again.
 
+**Connecting players.** Rooms use WebRTC, so phones talk to each other instead of through a game server. [PeerJS](https://peerjs.com) introduces them, then the host's phone deals the hands and passes everyone's progress around. If a player loses signal, the game tries to reconnect them.
+
 ## Built with
 
-Plain HTML, CSS and JavaScript in a single file. There's no framework, build step or backend. The characters are drawn in SVG and the sounds are generated in the browser.
+Plain HTML, CSS and JavaScript in a single file. There's no framework or build step, and no game server to run. PeerJS is loaded only when someone opens or joins a room. The characters are drawn in SVG and the sounds are generated in the browser.
 
-Scores, streaks and unlocked characters are saved in your own browser and aren't sent anywhere.
+Streaks, unlocked characters and daily results are saved in your own browser. In a room, your nickname, character and answers go to the other players. Because phones connect directly, players in the same room could also see each other's IP address, so only share codes with people you know.
 
 ## Run it locally
 
@@ -55,7 +60,6 @@ Then open `index.html` in a browser.
 
 ## What's next
 
-- Online rooms, so friends can play together from their own phones
 - Rarity scores based on real players' answers
 - A six-card bonus round
 
