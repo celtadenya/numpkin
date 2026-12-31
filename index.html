@@ -68,7 +68,7 @@ main{width:100%;max-width:480px;margin:0 auto;padding:12px 16px 20px;display:gri
 <button class="go" id="make">Start a live room</button>
 <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px"><input id="code" maxlength="4" placeholder="Room code" aria-label="Room code" autocomplete="off" autocapitalize="characters"><button id="join">Join</button></div>
 <small id="live" role="status"></small>
-<h2 id="sharehead" style="font-size:20px">Or share this phone</h2>
+<h2 style="font-size:20px">No second phone? Take turns on this one</h2>
 <style>#count button{padding:0;font-size:17px}</style>
 <div id="count" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px"><button data-n="2">2 players</button><button data-n="3">3 players</button><button data-n="4">4 players</button></div>
 </main>
@@ -119,7 +119,7 @@ main{width:100%;max-width:480px;margin:0 auto;padding:12px 16px 20px;display:gri
 <p id="bnote" role="status"></p>
 <div id="blist" class="rows"></div>
 <button class="go" id="bgo"></button>
-<button id="bcopy">Copy invite</button>
+<button id="bcopy">Invite friends</button>
 </main>
 
 <main id="end" hidden>
@@ -269,10 +269,17 @@ look=okLook(look);let peek=look;
 
 // ---- sound and sparkle ----
 let sound=get('numpkin-sound',true),ac;
-function beep(notes,len=.09,type='triangle'){
+function wakeAudio(){
+  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
+  try{ac??=new(window.AudioContext||window.webkitAudioContext)();return ac.state==='running'?null:ac.resume()}catch{}
+}
+for(const t of['touchend','click','keydown'])addEventListener(t,()=>{if(sound)wakeAudio()},{capture:true,passive:true});
+async function beep(notes,len=.09,type='triangle'){
   if(!sound)return;
-  try{ac??=new(window.AudioContext||window.webkitAudioContext)();ac.resume();
-    notes.forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*len;o.type=type;o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+len*1.8);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+len*2)})}catch{}
+  try{
+    await wakeAudio();if(ac?.state!=='running')return;
+    notes.forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+.02+i*len;o.type=type;o.frequency.value=f;g.gain.setValueAtTime(.35,t);g.gain.exponentialRampToValueAtTime(.001,t+len*1.8);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+len*2)});
+  }catch{}
 }
 const TUNES=[[262,220],[330,392],[392,494],[523,659,784],[523,659,784,1047,1319]];
 function party(n){
@@ -416,7 +423,7 @@ function passAnswer(hit){
 
 // ---- live rooms ----
 // Everyone shares one presence object. The host's also carries g, the state of play.
-let room=null,R=null,L={},hostGone=null;
+let busy=false,room=null,R=null,L={},hostGone=null;
 const canLive=()=>!!room;
 const intIn=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b;
 const goodG=g=>g&&typeof g==='object'&&intIn(g.k,0,1e6)&&intIn(g.r,0,ROUNDS-1)&&Number.isInteger(g.seed)&&['lobby','play','show'].includes(g.phase)&&Array.isArray(g.who);
@@ -431,15 +438,15 @@ async function enter(code,host){
   if(code.length!==4)return $('live').textContent='Room codes are four letters.';
   if(!canLive())return liveNote();
   const name=$('nick').value.trim()||'Player '+(Math.random()*90+10|0);put('numpkin-name',$('nick').value.trim());
-  $('live').textContent='Opening the room…';
+  if(busy)return;busy=true;liveBtns();$('live').textContent=host?'Opening the room…':'Joining…';
   try{
-    const joined=await room.join('numpkin24-'+code.toLowerCase());
+    const joined=await(room===p2p?room.join('numpkin24-'+code.toLowerCase(),host):room.join('numpkin24-'+code.toLowerCase()));
     R=joined;S={mode:'live',done:[]};L={code,name,host,a:[],g:host?{k:0,seed:newSeed(),r:0,phase:'lobby',who:[]}:null};
     push();R.onPeers(sync,()=>{leave();$('live').textContent='The room closed. Try joining again.';show('party')});
     clearInterval(L.timer);L.timer=setInterval(hostCheck,1000);
     try{location.hash='room-'+code.toLowerCase()}catch{}
     $('live').textContent='';lobby();
-  }catch{$('live').textContent='Could not open that room. Try again in a moment.'}
+  }catch(e){$('live').textContent=room===p2p&&e?.message||'Could not open that room. Try again in a moment.'}finally{busy=false;liveBtns()}
 }
 function leave(){clearInterval(L.timer);clearTimeout(hostGone);hostGone=null;R?.leave?.().catch(()=>{});R=null;L={};try{location.hash=''}catch{}}
 function sync(){
@@ -485,7 +492,7 @@ function lobby(){
   names(all,p=>p.g?'Host':'Ready');
   $('bgo').hidden=false;$('bgo').disabled=!L.host||all.length<2;$('bgo').textContent=L.host?'Start game':'Waiting for the host';
   if(S.view==='board'&&S.board==='lobby')return draw();
-  $('bcopy').textContent='Copy invite';S.board='lobby';show('board');
+  $('bcopy').textContent='Invite friends';S.board='lobby';show('board');
 }
 function waiting(){
   $('btitle').textContent='Waiting for the others';$('roomcode').hidden=$('bcopy').hidden=$('bgo').hidden=true;
@@ -494,7 +501,76 @@ function waiting(){
   if(S.view==='board'&&S.board==='wait')return;
   S.board='wait';show('board');
 }
-function liveNote(){$('live').textContent=room===null?'Live rooms need a signed-in Claude account that has been invited to this game. Sharing one phone works for anyone.':'';$('make').disabled=$('join').disabled=!room}
+function liveNote(){$('live').textContent=room===null?'Live rooms need a signed-in Claude account that has been invited to this game. Sharing one phone works for anyone.':'';liveBtns()}
+const liveBtns=()=>{$('make').disabled=$('join').disabled=!room||busy};
+
+// ---- live rooms on an ordinary website ----
+// PeerJS introduces the phones to each other, then they talk directly. The host's phone passes everyone's state around.
+const LIB='https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js',LIBHASH='sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu';
+const loadPeer=()=>window.Peer?Promise.resolve():new Promise((ok,no)=>{
+  const s=document.createElement('script');s.src=LIB;s.integrity=LIBHASH;s.crossOrigin='anonymous';s.onload=ok;s.onerror=()=>no(Error('Could not reach the room service. Check your internet.'));document.head.append(s);
+});
+const p2p={async join(name,host){
+  await loadPeer();
+  const me=Math.random().toString(36).slice(2,12),P=new Map([[me,{}]]),links=new Map(),seen=new Map();
+  let subs=[],peer,link=null,heard=Date.now(),last=Date.now(),beat,over=false,ready,fail;
+  const isObj=o=>o&&typeof o==='object'&&!Array.isArray(o);
+  const peers=()=>[...P].map(([id,presence])=>({peer:id,sameTab:id===me,isMe:id===me,kind:'viewer',presence}));
+  const fire=()=>setTimeout(()=>{if(!over)subs.forEach(s=>s.f({peers:peers()}))},0);
+  const send=(c,m)=>{try{if(c?.open)c.send(m)}catch{}};
+  const tell=()=>{if(host){const all=[...P];links.forEach(c=>send(c,{all}))}else send(link,{id:me,p:P.get(me)})};
+  const stop=()=>{over=true;clearInterval(beat);document.removeEventListener('visibilitychange',wake);setTimeout(()=>peer?.destroy(),300)};
+  const lost=()=>{if(over)return;const s=subs;stop();s.forEach(x=>x.e?.({code:'closed'}))};
+  const wake=()=>{if(over||document.hidden)return;if(peer?.disconnected&&!peer.destroyed)peer.reconnect();heard=last=Date.now();seen.forEach((_,k)=>seen.set(k,Date.now()));tell()};
+  function dial(){
+    if(over||!peer||peer.destroyed)return;
+    if(peer.disconnected){peer.reconnect();return}
+    link?.close();const c=link=peer.connect(name,{reliable:true});
+    c.on('open',tell);
+    c.on('data',m=>{
+      if(c!==link||!isObj(m))return;
+      if(m.full)return fail(Error('That room is full.'));
+      if(m.bye)return lost();
+      if(!Array.isArray(m.all))return;
+      heard=Date.now();const mine=P.get(me);P.clear();
+      m.all.slice(0,12).forEach(x=>{if(Array.isArray(x)&&typeof x[0]==='string'&&isObj(x[1]))P.set(x[0],x[1])});
+      P.set(me,mine);ready();fire();
+    });
+  }
+  function greet(c){
+    let id=null;
+    c.on('data',m=>{
+      if(!isObj(m)||typeof m.id!=='string'||m.id===me||!isObj(m.p))return;
+      if(m.bye){links.delete(m.id);P.delete(m.id);tell();return fire()}
+      if(id===null){if(!P.has(m.id)&&P.size>=12)return send(c,{full:1});id=m.id;links.set(id,c)}
+      if(m.id!==id)return;
+      seen.set(id,Date.now());const{g,...p}=m.p; // only the host may run the game
+      const same=JSON.stringify(P.get(id))===JSON.stringify(p);P.set(id,p);
+      if(same)return;tell();fire();
+    });
+  }
+  await new Promise((ok,no)=>{
+    ready=ok;fail=no;const slow=setTimeout(()=>no(Error(host?'The room service is not answering. Try again.':'Could not connect to that room. Try again, or switch between wifi and mobile data.')),20000);
+    ready=()=>{clearTimeout(slow);ok()};
+    peer=host?new Peer(name):new Peer();
+    peer.on('open',()=>host?ready():dial());
+    peer.on('connection',c=>host?greet(c):c.close());
+    peer.on('disconnected',()=>{if(!over&&!document.hidden)setTimeout(()=>{if(!over&&peer.disconnected&&!peer.destroyed)peer.reconnect()},1500)});
+    peer.on('error',e=>no(Error(e.type==='peer-unavailable'?'No room with that code. Check it with your friend, and ask them to keep the game open.':e.type==='unavailable-id'?'That code is in use. Tap Start again.':'Could not connect. Try again in a moment.')));
+  }).catch(e=>{stop();throw e});
+  document.addEventListener('visibilitychange',wake);
+  beat=setInterval(()=>{
+    const t=Date.now();if(t-last>8000){heard=t;seen.forEach((_,k)=>seen.set(k,t))}last=t; // this phone was asleep
+    if(host){let gone=false;seen.forEach((at,id)=>{if(t-at>25000){seen.delete(id);links.delete(id);P.delete(id);gone=true}});if(gone)fire()}
+    else if(t-heard>60000)return lost();
+    else if(t-heard>9000&&(t-(link?.tried??0)>7000)){dial();if(link)link.tried=t}
+    tell();
+  },2500);
+  return{name,peers,
+    onPeers:(f,e)=>{subs.push({f,e});fire()},
+    presence:async patch=>{const o={...P.get(me),...patch};for(const k in o)if(o[k]===null)delete o[k];P.set(me,o);tell();fire()},
+    leave:async()=>{if(over)return;if(host)links.forEach(c=>send(c,{bye:1}));else send(link,{id:me,p:{},bye:1});subs=[];stop()}};
+}};
 
 // ---- the hill ----
 const BANDS=[.36,.22,.16,.13,.13];
@@ -569,7 +645,11 @@ $('bgo').onclick=()=>{
   if(L.g.phase==='lobby')deal(0,L.g.seed);else if(L.g.r===ROUNDS-1)deal(0,newSeed());else deal(L.g.r+1,L.g.seed);
 };
 const clip=async(b,t)=>{try{await navigator.clipboard.writeText(t);b.textContent='Copied'}catch{b.textContent='Copying is blocked here'}};
-$('bcopy').onclick=()=>clip($('bcopy'),`Play Numpkin with me! Open the game, tap With friends and enter room code ${L.code}`);
+$('bcopy').onclick=async()=>{
+  const web=!window.claude,url=web?location.href.split('#')[0]+'#room-'+L.code.toLowerCase():'';
+  const text=`Play Numpkin with me! Room code: ${L.code}`;
+  if(web&&navigator.share)try{return await navigator.share({text,url})}catch(e){if(e.name==='AbortError')return}
+  clip($('bcopy'),web?`${text}\n${url}`:`Play Numpkin with me! Open the game, tap With friends and enter room code ${L.code}`)};
 $('copy').onclick=()=>clip($('copy'),`Numpkin, ${S.mode==='daily'?dayName:'practice'}: ${$('total').textContent}/500\n${S.done.map(d=>d.points).join(' · ')}`);
 $('nick').value=get('numpkin-name','')||'';
 
@@ -587,9 +667,8 @@ const boot=d=>{
   }
 };
 hot?.ready?hot.ready(boot):boot(hot?.data);
-if(!window.claude){$('make').hidden=$('live').hidden=true;$('join').parentElement.style.display='none';$('sharehead').textContent='Share this phone'}
 room=undefined;$('make').disabled=$('join').disabled=true;$('live').textContent='Connecting live rooms…';
-Promise.resolve(window.claude?.use?.('room')??null).catch(()=>null).then(r=>{
+Promise.resolve(window.claude?window.claude.use?.('room')??null:p2p).catch(()=>null).then(r=>{
   room=r||null;$('live').textContent='';liveNote();
   if(room&&want&&S.view==='start'){$('code').value=want.toUpperCase();show('party');$('live').textContent='Add your name, then tap Join.'}
 });
