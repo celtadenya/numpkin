@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Numpkin number game</title>
-<meta name="claude:search" content="Numpkin is a daily number card game. Players combine four cards with plus, minus, times and divide to make 24 or 6, using every card once. Common solutions score 10, rare ones 50 and super rare ones 100. Play alone or with friends in a room with a code. Dark purple night with round yellow characters. A mix of the classic make-24 puzzle and rare-answer games like Krillion.">
+<meta name="claude:search" content="Numpkin is a daily number card game. Players combine four cards with plus, minus, times and divide to make 24 or 6, using all four once, with whole numbers only. Common solutions score 10, rare ones 50 and super rare ones 100. Play alone or with friends in a room with a code. Dark purple night with round yellow characters. A mix of the classic make-24 puzzle and rare-answer games like Krillion.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;900&display=swap">
 <style>
 :root{color-scheme:dark;--sky:#1f1440;--ink:#fff4cf;--card:#3b2870;--edge:#120a2a;--hill:#4a3190;--hill2:#2c1d5a;--go:#ffcb1f;--goedge:#b98600}
@@ -55,11 +55,37 @@ main{width:100%;max-width:480px;margin:0 auto;padding:12px 16px 20px;display:gri
 <main id="start">
 <h1>Numpkin</h1>
 <div id="pick"><button id="prev" aria-label="Previous numpkin">‹</button><div><b id="lname"></b><small id="lneed"></small></div><button id="nxt" aria-label="Next numpkin">›</button></div>
-<p>Use all four cards to make 24 or 6. Find a clever way that most people would miss to climb higher.</p>
+<p>Use all four pumpkins, once each, to make 24 or 6. The rarer your way, the more you score.</p>
 <button class="go" id="daily">Play today's five</button>
 <div class="two"><button id="practice">Practice</button><button id="friends">With friends</button></div>
-<small>We estimate how rare each way is by how hard it is to spot.</small>
+<button id="how">How to play</button>
 </main>
+
+<style>
+#rules{width:min(440px,calc(100% - 24px));max-height:calc(100% - 24px);border:3px solid var(--hill);border-radius:24px;padding:20px 18px;background:var(--hill2);color:var(--ink);overflow:auto}
+#rules::backdrop{background:#0c0620cc}
+#rules ul{margin:14px 0;padding:0;list-style:none;display:grid;gap:10px}
+#rules li{display:grid;grid-template-columns:30px minmax(0,1fr);gap:10px;align-items:start}
+#rules li svg{width:30px;height:30px}
+#rules b{font-weight:700}
+#rules button{width:100%}
+#eg{background:var(--sky);border-radius:16px;padding:12px;display:grid;gap:6px;text-align:center}
+#eg span{font-weight:700;font-size:18px}
+</style>
+<dialog id="rules" aria-labelledby="rt">
+<h2 id="rt" style="text-align:center">How to play</h2>
+<ul>
+<li><i></i><span>Make the target number, <b>24 or 6</b>.</span></li>
+<li><i></i><span>Use <b>all four pumpkins</b>, and each one <b>only once</b>.</span></li>
+<li><i></i><span>Add, subtract, multiply or divide. You can use the same sign again.</span></li>
+<li><i></i><span><b>No decimals.</b> Every step must be a whole number, so 6 ÷ 3 is fine but 7 ÷ 2 isn't.</span></li>
+<li><i></i><span>Rarer ways score more: <b>common 10, rare 50, super rare 100</b>. We estimate how rare a way is by how hard it is to spot.</span></li>
+<li><i></i><span>You have 75 seconds. Take your points, or keep looking for a rarer way.</span></li>
+<li><i></i><span>With friends, if two of you solve it the same way, you both get zero.</span></li>
+</ul>
+<div id="eg"><small>Example: make 24 with 3, 5, 6 and 9</small><span>9 − 3 = 6</span><span>5 × 6 = 30</span><span>30 − 6 = 24</span></div>
+<button class="go" id="gotit" style="margin-top:14px">Got it</button>
+</dialog>
 
 <main id="party" hidden>
 <h2>Play with friends</h2>
@@ -97,7 +123,7 @@ main{width:100%;max-width:480px;margin:0 auto;padding:12px 16px 20px;display:gri
 <main id="reveal" hidden>
 <h1 id="big" style="font-size:clamp(28px,8.4vw,36px)"></h1><h2 id="tier"></h2>
 <div id="facts" style="display:grid;gap:3px"></div>
-<button class="go" id="next">Next cards</button>
+<button class="go" id="next">Next hand</button>
 </main>
 
 <style>
@@ -126,17 +152,16 @@ main{width:100%;max-width:480px;margin:0 auto;padding:12px 16px 20px;display:gri
 <button id="again">Practice round</button>
 </main>
 <script id="logic">
-// The puzzle: four cards, + − × ÷, every card used once. Fractions are kept exact as n/d.
+// The puzzle: four cards, + − × ÷, every card used once, and every step has to be a whole number.
 const sum=a=>a.reduce((x,y)=>x+y,0);
-const gcd=(a,b)=>b?gcd(b,a%b):Math.abs(a);
 const leaf=n=>({n,d:1});
 function join2(a,o,b){
   if(o==='÷'&&b.n===0)return null;
   let n,d=a.d*b.d;
   if(o==='+')n=a.n*b.d+b.n*a.d;else if(o==='−')n=a.n*b.d-b.n*a.d;else if(o==='×')n=a.n*b.n;else{n=a.n*b.d;d=a.d*b.n}
   if(d<0){n=-n;d=-d}
-  const g=gcd(n,d)||1;
-  return{n:n/g,d:d/g,o,a,b};
+  if(n%d!==0)return null; // whole numbers only
+  return{n:n/d,d:1,o,a,b};
 }
 const show24=c=>String(c.n).replace('-','−')+(c.d>1?'/'+c.d:'');
 
@@ -173,7 +198,6 @@ function write(c){
 function ease(c,top=true){
   if(!c.o)return 1;
   let e=ease(c.a,false)*ease(c.b,false)*{'+':1,'−':.7,'×':.9,'÷':.4}[c.o];
-  if(c.d>1)e*=.12;                       // passes through a fraction
   if(c.n<0)e*=.3;                        // goes below zero
   if(Math.abs(c.n)>40)e*=.5;             // big numbers on the way
   if(c.n===0&&!top)e*=.5;
@@ -330,7 +354,7 @@ function header(){
   $('snd').textContent=sound?'Sound on':'Sound off';
 }
 function startRule(r){
-  lastSec=99;S.round=r;S.best=null;S.found=[];deck();sfx('deal');say(`Tap a card, a sign, then another card.`);S.ends=Date.now()+SECS*1000;run();show('play');
+  lastSec=99;S.round=r;S.best=null;S.found=[];deck();sfx('deal');say('Use all four pumpkins, once each. Tap one, then a sign, then another.');S.ends=Date.now()+SECS*1000;run();show('play');
 }
 function run(){
   clearInterval(tick);
@@ -358,7 +382,7 @@ function tap(i){
   if(sel===null||(op===null&&sel!==i)){sel=i;sfx('tap');return table()}
   if(sel===i){sel=op=null;sfx('undo');return table()}
   const made=join2(cards[sel],op,cards[i]);
-  if(!made){say("You can't divide by zero.");sfx('oops');return flick($('cards').children[i],'no')}
+  if(!made){say(cards[i].n===0?"You can't divide by zero.":`${show24(cards[sel])} ÷ ${show24(cards[i])} isn't a whole number. No decimals allowed!`);sfx('oops');return flick($('cards').children[i],'no')}
   past.push(cards.slice());cards[sel]=null;cards[i]=made;sel=i;op=null;
   if(cards.filter(Boolean).length>1)sfx('merge',past.length);
   if(cards.filter(Boolean).length===1){sel=null;table(i);return check(made)}
@@ -382,7 +406,7 @@ function finish(hit){
   if(S.mode==='live')return liveAnswer(hit);
   S.done.push(hit?{n:hit.n,points:hit.points,tier:hit.tier}:{n:null,points:0,tier:-1});
   if(S.mode==='daily'){
-    put('numpkin24b-'+day,{seed:S.seed,done:S.done});
+    put('numpkin24c-'+day,{seed:S.seed,done:S.done});
     if(S.done.length===ROUNDS){const st=get('numpkin-streak',{});if(st.day!==day)put('numpkin-streak',{day,n:st.day===yesterday?st.n+1:1})}
   }
   reveal();
@@ -397,7 +421,7 @@ function reveal(){
   $('tier').textContent=label(d.points);
   if(a&&!calm){let p=0;const t=setInterval(()=>{p=Math.min(d.points,p+5);if(p%10===0)sfx('points');$('tier').textContent=label(p);if(p>=d.points)clearInterval(t)},30)}
   $('facts').innerHTML=[S.unlocked?`<b>New numpkin unlocked: ${S.unlocked}!</b>`:'',facts(g,d.n),`There were ${g.all.length} ways to make ${g.target}.`].filter(Boolean).map(t=>`<p>${t}</p>`).join('');
-  $('next').textContent=S.done.length<ROUNDS?'Next cards':'See my score';
+  $('next').textContent=S.done.length<ROUNDS?'Next hand':'See my score';
   show('reveal');
 }
 function end(){
@@ -426,7 +450,7 @@ function board(list,r,canGo){
   $('roomcode').hidden=$('bcopy').hidden=true;
   $('bnote').textContent=facts(game[r]);
   $('blist').innerHTML=st.map(p=>`<div>${mini(p.look)}<b>${esc(p.name)}</b><span>${p.now.n===null?'No answer':p.now.copy?`${game[r].all[p.now.n].text}, copycat! +0`:`${game[r].all[p.now.n].text}, +${p.now.points}`}</span><em>${p.total}</em></div>`).join('');
-  $('bgo').hidden=false;$('bgo').disabled=!canGo;$('bgo').textContent=canGo?(last?'Play again':'Next cards'):'Waiting for the host';
+  $('bgo').hidden=false;$('bgo').disabled=!canGo;$('bgo').textContent=canGo?(last?'Play again':'Next hand'):'Waiting for the host';
   S.board='scores';S.stand=st;show('board');
   if(last){party(70);sfx('win')}else sfx(st.find(p=>p.me)?.now.copy?'copycat':'score');
 }
@@ -450,7 +474,7 @@ async function enter(code,host){
   const name=$('nick').value.trim()||'Player '+(Math.random()*90+10|0);put('numpkin-name',$('nick').value.trim());
   if(busy)return;busy=true;liveBtns();$('live').textContent=host?'Opening the room…':'Joining…';
   try{
-    const joined=await room.join('numpkin24-'+code.toLowerCase());
+    const joined=await room.join('numpkin24v3-'+code.toLowerCase());
     R=joined;S={mode:'live',done:[]};L={code,name,host,a:[],g:host?{k:0,seed:newSeed(),r:0,phase:'lobby',who:[]}:null};
     push();R.onPeers(sync,()=>{leave();$('live').textContent='The room closed. Try joining again.';show('party')});
     clearInterval(L.timer);L.timer=setInterval(hostCheck,1000);
@@ -478,7 +502,7 @@ function sync(){
 function refresh(){
   if(S.view!=='board'||!L.g&&S.board!=='lobby')return;
   if(S.board==='lobby')lobby();else if(S.board==='wait')waiting();
-  else if(S.board==='scores'&&L.host)$('bgo').disabled=false,$('bgo').textContent=L.g.r===ROUNDS-1?'Play again':'Next cards';
+  else if(S.board==='scores'&&L.host)$('bgo').disabled=false,$('bgo').textContent=L.g.r===ROUNDS-1?'Play again':'Next hand';
 }
 function setG(patch){L.g={...L.g,...patch,k:L.g.k+1};L.t=Date.now();act();push()}
 function follow(g){const fresh=!L.g||g.seed!==L.g.seed;if(fresh)L.a=[];L.g=g;act();if(fresh)push()}
@@ -577,7 +601,7 @@ const relay={async join(name){
   const wake=()=>{if(over||document.hidden)return;const t=Date.now();last=t;seen.forEach((_,k)=>seen.set(k,t));lines.forEach(l=>l.check());say()};
   await new Promise((ok,no)=>{
     const slow=setTimeout(()=>{lines.forEach(l=>l.close());no(Error('Could not reach the room service. Try switching between wifi and mobile data.'))},12000);
-    lines=RELAYS.map(u=>mqtt(u,'numpkin24/rooms/'+name,()=>{clearTimeout(slow);ok();say()},hear));
+    lines=RELAYS.map(u=>mqtt(u,'numpkin24/v3/'+name,()=>{clearTimeout(slow);ok();say()},hear));
   });
   document.addEventListener('visibilitychange',wake);
   const beat=setInterval(()=>{
@@ -623,7 +647,7 @@ function draw(){
 // ---- buttons ----
 function home(){
   if(R)leave();clearInterval(tick);S={view:'start',mode:'',done:[]};peek=look;
-  const old=get('numpkin24b-'+day,null);$('daily').textContent=!old?"Play today's five":old.done.length<ROUNDS?"Continue today's five":"See today's score";
+  const old=get('numpkin24c-'+day,null);$('daily').textContent=!old?"Play today's five":old.done.length<ROUNDS?"Continue today's five":"See today's score";
   paint();show('start');
 }
 function paint(){
@@ -641,16 +665,24 @@ $('undo').onclick=()=>{if(past.length){cards=past.pop();sel=op=null;sfx('undo');
 $('reset').onclick=()=>{sfx('shuffle');deck()};
 $('lock').onclick=()=>{if(S.best!==null)finish(game[S.round].all[S.best])};
 $('prev').onclick=()=>turn(-1);$('nxt').onclick=()=>turn(1);
+// Rules open from the button, and by themselves before someone's first game
+let after=null;
+const rules=next=>{after=next||null;$('rules').showModal();$('rules').scrollTop=0};
+const first=go=>()=>get('numpkin-rules',false)?go():rules(go);
+document.querySelectorAll('#rules li i').forEach(i=>i.outerHTML=`<svg viewBox="-20 -38 40 40" aria-hidden="true">${pk(0,0,15,CROWD)}</svg>`);
+$('how').onclick=()=>rules();
+$('gotit').onclick=()=>$('rules').close();
+$('rules').onclose=()=>{put('numpkin-rules',true);const go=after;after=null;go?.()};
 $('home').onclick=home;
 $('snd').onclick=()=>{sound=!sound;put('numpkin-sound',sound);header();sfx('found0')};
 addEventListener('click',e=>{const b=e.target.closest?.('button');if(b&&!b.closest('#cards,#ops')&&!['snd','prev','nxt','undo','reset','lock'].includes(b.id))sfx('click')});
-$('daily').onclick=()=>{
-  const old=get('numpkin24b-'+day,null);if(!old)return begin('daily',day);
+$('daily').onclick=first(()=>{
+  const old=get('numpkin24c-'+day,null);if(!old)return begin('daily',day);
   S={mode:'daily',seed:day,done:old.done};game=buildGame(day);S.done.length<ROUNDS?startRule(S.done.length):end();
-};
-$('practice').onclick=$('again').onclick=()=>begin('practice',newSeed());
+});
+$('practice').onclick=$('again').onclick=first(()=>begin('practice',newSeed()));
 $('next').onclick=()=>S.done.length<ROUNDS?startRule(S.done.length):end();
-$('friends').onclick=()=>{if(room!==undefined)liveNote();show('party')};
+$('friends').onclick=first(()=>{if(room!==undefined)liveNote();show('party')});
 $('make').onclick=()=>enter(Array.from({length:4},()=>'BCDFGHJKLMNPRSTVWXZ'[Math.random()*19|0]).join(''),true);
 $('join').onclick=()=>enter($('code').value,false);
 $('bgo').onclick=()=>{
@@ -682,7 +714,7 @@ hot?.ready?hot.ready(boot):boot(hot?.data);
 room=undefined;$('make').disabled=$('join').disabled=true;$('live').textContent='Connecting live rooms…';
 Promise.resolve(window.claude?window.claude.use?.('room')??null:relay).catch(()=>null).then(r=>{
   room=r||null;$('live').textContent='';liveNote();
-  if(room&&want&&S.view==='start'){$('code').value=want.toUpperCase();show('party');$('live').textContent='Add your name, then tap Join.'}
+  if(room&&want&&S.view==='start'){$('code').value=want.toUpperCase();first(()=>{show('party');$('live').textContent='Add your name, then tap Join.'})()}
 });
 }
 </script>
