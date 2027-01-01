@@ -429,7 +429,13 @@ function end(){
   $('list').innerHTML=S.done.map((d,i)=>`<div class="solo"><b>${d.n===null?'No answer':game[i].all[d.n].text}</b><span>${game[i].cards.join(', ')} to make ${game[i].target}</span><em>${d.points}</em></div>`).join('');
   $('copy').textContent='Copy result';show('end');
 }
-function begin(mode,seed){S={mode,seed,done:[]};game=buildGame(seed);startRule(0)}
+// ---- visitor counter (no cookies), only on the website ----
+if(!window.claude){
+  const c=document.createElement('script');c.async=true;c.src='https://gc.zgo.at/count.js';
+  c.dataset.goatcounter='https://numpkin.goatcounter.com/count';c.dataset.goatcounterSettings='{"path":"/numpkin"}';document.head.append(c);
+}
+const track=name=>{try{window.goatcounter?.count?.({path:name,title:name,event:true})}catch{}};
+function begin(mode,seed){track('played-'+mode);S={mode,seed,done:[]};game=buildGame(seed);startRule(0)}
 const newSeed=()=>Math.random()*2**31|0;
 
 // ---- scoring for groups: the same number twice cancels out ----
@@ -508,7 +514,7 @@ function setG(patch){L.g={...L.g,...patch,k:L.g.k+1};L.t=Date.now();act();push()
 function follow(g){const fresh=!L.g||g.seed!==L.g.seed;if(fresh)L.a=[];L.g=g;act();if(fresh)push()}
 function act(){
   const g=L.g;game=buildGame(g.seed);
-  if(g.phase==='play'&&g.r===0)sfx('start');
+  if(g.phase==='play'&&g.r===0){sfx('start');track('played-friends')}
   if(g.phase==='lobby')return lobby();
   if(g.phase==='play'){while(L.a.length<g.r)L.a.push(null);const me=people().find(p=>p.me);return g.who.includes(me?.id)?startRule(g.r):waiting()}
   clearInterval(tick);
