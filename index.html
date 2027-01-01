@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Numpkin number game</title>
-<meta name="claude:search" content="Numpkin is a daily number card game. Players combine four cards with plus, minus, times and divide to make 24 or 6, using every card once. Common solutions score 10 and rare ones up to 100. Play alone, in a live room with a code, or by passing one phone. Dark purple night with round yellow characters. A mix of the classic make-24 puzzle and rare-answer games like Krillion.">
+<meta name="claude:search" content="Numpkin is a daily number card game. Players combine four cards with plus, minus, times and divide to make 24 or 6, using every card once. Common solutions score 10, rare ones 50 and super rare ones 100. Play alone or with friends in a room with a code. Dark purple night with round yellow characters. A mix of the classic make-24 puzzle and rare-answer games like Krillion.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;900&display=swap">
 <style>
 :root{color-scheme:dark;--sky:#1f1440;--ink:#fff4cf;--card:#3b2870;--edge:#120a2a;--hill:#4a3190;--hill2:#2c1d5a;--go:#ffcb1f;--goedge:#b98600}
@@ -55,22 +55,19 @@ main{width:100%;max-width:480px;margin:0 auto;padding:12px 16px 20px;display:gri
 <main id="start">
 <h1>Numpkin</h1>
 <div id="pick"><button id="prev" aria-label="Previous numpkin">‹</button><div><b id="lname"></b><small id="lneed"></small></div><button id="nxt" aria-label="Next numpkin">›</button></div>
-<p>Use all four cards once to make 24 or 6. The rarer your way of doing it, the more you score.</p>
+<p>Use all four cards to make 24 or 6. Find a clever way that most people would miss to climb higher.</p>
 <button class="go" id="daily">Play today's five</button>
 <div class="two"><button id="practice">Practice</button><button id="friends">With friends</button></div>
-<small>Rarity is estimated from how hard each way is to spot.</small>
+<small>We estimate how rare each way is by how hard it is to spot.</small>
 </main>
 
 <main id="party" hidden>
 <h2>Play with friends</h2>
-<p>If two of you solve it the same way, you both get zero.</p>
+<p>One person starts a room and shares the code. Everyone plays on their own phone. Solve it the same way as someone else and you both get zero!</p>
 <input id="nick" maxlength="12" placeholder="Your name" aria-label="Your name" autocomplete="off">
-<button class="go" id="make">Start a live room</button>
+<button class="go" id="make">Start a room</button>
 <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px"><input id="code" maxlength="4" placeholder="Room code" aria-label="Room code" autocomplete="off" autocapitalize="characters"><button id="join">Join</button></div>
 <small id="live" role="status"></small>
-<h2 style="font-size:20px">No second phone? Take turns on this one</h2>
-<style>#count button{padding:0;font-size:17px}</style>
-<div id="count" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px"><button data-n="2">2 players</button><button data-n="3">3 players</button><button data-n="4">4 players</button></div>
 </main>
 
 <style>
@@ -206,14 +203,14 @@ function solve(cards,target){
   return[...ways.values()].sort((a,b)=>b.w-a.w||(a.k<b.k?-1:1));
 }
 
-const TIERS=[[.18,10,'Everyone finds that'],[.42,25,'Fairly common'],[.7,45,'Off the beaten path'],[.93,70,'Hardly anyone'],[1.01,100,'One of a kind!']];
+const TIERS=[[.5,10,'Common'],[.86,50,'Rare'],[1.01,100,'Super rare']];
 function random(seed){return()=>{seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function buildRound(r,target){
   for(;;){
     const cards=Array.from({length:4},()=>2+(r()*9|0)).sort((a,b)=>a-b),all=solve(cards,target);
     if(all.length<6||all.length>40||new Set(cards).size<3)continue; // enough ways to be interesting
     const whole=sum(all.map(a=>a.w)),key={};
-    all.forEach((a,i)=>{const t=i===all.length-1?4:TIERS.findIndex(t=>(i+.5)/all.length<t[0]);a.n=i;a.tier=t;a.points=TIERS[t][1];a.share=a.w/whole;key[a.k]=i});
+    all.forEach((a,i)=>{const t=i===all.length-1?2:TIERS.findIndex(t=>(i+.5)/all.length<t[0]);a.n=i;a.tier=t;a.points=TIERS[t][1];a.share=a.w/whole;key[a.k]=i});
     return{cards,target,all,key};
   }
 }
@@ -274,21 +271,51 @@ function wakeAudio(){
   try{ac??=new(window.AudioContext||window.webkitAudioContext)();return ac.state==='running'?null:ac.resume()}catch{}
 }
 for(const t of['touchend','click','keydown'])addEventListener(t,()=>{if(sound)wakeAudio()},{capture:true,passive:true});
-async function beep(notes,len=.09,type='triangle'){
+// Every sound is a few short notes: [pitch, start, length, slide to, wave, loudness]
+const SFX={
+  tap:()=>[[620,0,.07,880]],
+  sign:()=>[[420,0,.06,520,'square',.12]],
+  merge:n=>[[380+n*110,0,.09,620+n*110],[760+n*140,.07,.1]],
+  undo:()=>[[560,0,.1,300]],
+  shuffle:()=>[[300,0,.05,500],[360,.06,.05,560],[420,.12,.05,620],[480,.18,.05,680]],
+  deal:()=>[[392,0,.07],[494,.07,.07],[587,.14,.07],[784,.21,.14]],
+  oops:()=>[[240,0,.12,180,'sawtooth',.14],[190,.13,.2,120,'sawtooth',.14]],
+  tick:()=>[[900,0,.03,null,'square',.08]],
+  hurry:()=>[[1100,0,.05,null,'square',.14],[1100,.09,.05,null,'square',.14]],
+  timeup:()=>[[440,0,.15,400],[370,.16,.15,330],[294,.32,.35,180]],
+  found0:()=>[[523,0,.09],[659,.09,.16]],
+  found1:()=>[[523,0,.08],[659,.08,.08],[784,.16,.08],[1047,.24,.22]],
+  found2:()=>[[523,0,.08],[659,.08,.08],[784,.16,.08],[1047,.24,.08],[1319,.32,.08],[1568,.4,.35],[784,.4,.35],[2093,.5,.3]],
+  lock:()=>[[330,0,.05,null,'square',.14],[660,.06,.12]],
+  points:()=>[[880,0,.03,null,'sine',.15]],
+  unlock:()=>[[784,.7,.08],[988,.78,.08],[1175,.86,.08],[1568,.94,.3]],
+  join:()=>[[500,0,.08,800],[900,.1,.12,1200]],
+  bye:()=>[[700,0,.1,400],[380,.11,.14,240]],
+  start:()=>[[392,0,.12],[392,.18,.12],[784,.36,.3]],
+  copycat:()=>[[392,0,.16,370,'sawtooth',.13],[349,.18,.16,330,'sawtooth',.13],[311,.36,.45,220,'sawtooth',.13]],
+  score:()=>[[587,0,.08],[784,.09,.16]],
+  win:()=>[[523,0,.12],[523,.14,.06],[523,.22,.06],[698,.3,.2],[659,.52,.1],[698,.63,.1],[1047,.75,.5],[784,.75,.5]],
+  click:()=>[[500,0,.05,700,'sine',.2]],
+};
+async function sfx(name,...a){
   if(!sound)return;
   try{
     await wakeAudio();if(ac?.state!=='running')return;
-    notes.forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+.02+i*len;o.type=type;o.frequency.value=f;g.gain.setValueAtTime(.35,t);g.gain.exponentialRampToValueAtTime(.001,t+len*1.8);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+len*2)});
+    for(const[f,at,len,to,type='triangle',vol=.32]of SFX[name](...a)){
+      const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+.01+at;
+      o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+len);
+      g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+len+.06);
+      o.connect(g).connect(ac.destination);o.start(t);o.stop(t+len+.08);
+    }
   }catch{}
 }
-const TUNES=[[262,220],[330,392],[392,494],[523,659,784],[523,659,784,1047,1319]];
 function party(n){
   if(calm)return;
   $('bits').innerHTML=Array.from({length:n},(_,i)=>`<i style="background:${['#ffcb1f','#3fd9c4','#ff7a45','#a678f0','#fff4cf'][i%5]};--x:${(Math.random()-.5)*420}px;--y:${(Math.random()-.6)*460}px;--a:${Math.random()*700}deg"></i>`).join('');
 }
 
 // ---- state ----
-// mode: daily, practice, pass (one phone) or live (room)
+// mode: daily, practice or live (room)
 let S={view:'start',mode:'',done:[]},game=null,tick=null,lastSec=99;
 const VIEWS=['start','party','play','reveal','board','end'];
 function show(v){
@@ -297,20 +324,20 @@ function show(v){
 }
 function header(){
   const solo=(S.mode==='daily'||S.mode==='practice'),on=S.view==='play'||S.view==='reveal',st=get('numpkin-streak',{});
-  const round=S.mode==='pass'?`${S.players[S.turn]?.name}, hand ${S.r+1} of ${ROUNDS}`:S.mode==='live'?`Hand ${(L.g?.r??0)+1} of ${ROUNDS}`:`${S.mode==='daily'?'Today':'Practice'}, ${S.done.length+(S.view==='play'?1:0)} of ${ROUNDS}`;
+  const round=S.mode==='live'?`Hand ${(L.g?.r??0)+1} of ${ROUNDS}`:`${S.mode==='daily'?'Today':'Practice'}, ${S.done.length+(S.view==='play'?1:0)} of ${ROUNDS}`;
   $('where').textContent=on?round:S.view==='start'&&st.n>1&&st.day>=yesterday?`${st.n}-day streak`:S.view==='end'?(S.mode==='daily'?dayName:'Practice'):'';
   $('score').textContent=on&&solo?sum(S.done.map(d=>d.points)):'';
   $('snd').textContent=sound?'Sound on':'Sound off';
 }
 function startRule(r){
-  lastSec=99;S.round=r;S.best=null;S.found=[];deck();say(`Tap a card, a sign, then another card.`);S.ends=Date.now()+SECS*1000;run();show('play');
+  lastSec=99;S.round=r;S.best=null;S.found=[];deck();sfx('deal');say(`Tap a card, a sign, then another card.`);S.ends=Date.now()+SECS*1000;run();show('play');
 }
 function run(){
   clearInterval(tick);
   tick=setInterval(()=>{
     const left=S.ends-Date.now(),s=Math.ceil(left/1000);
     $('time').firstChild.style.width=Math.max(0,left/SECS/10)+'%';$('time').classList.toggle('low',s<=5);
-    if(s<=5&&s>0&&s!==lastSec){lastSec=s;beep([660],.05,'sine')}
+    if(s<=10&&s>0&&s!==lastSec){lastSec=s;sfx(s<=5?'hurry':'tick')}
     if(left<=0)finish(S.best===null?null:game[S.round].all[S.best]);
   },100);
 }
@@ -323,52 +350,53 @@ function table(pop){
   $('cards').innerHTML=cards.map((c,i)=>c?`<button data-i="${i}" class="${i===sel?'on ':''}${c.d>1||Math.abs(c.n)>999?'long ':''}${i===pop?'pop':''}">${(c.n+(c.d>1?'/'+c.d:'')).replace('-','−')}</button>`:'<i></i>').join('');
   for(const b of $('ops').children){b.classList.toggle('on',b.dataset.o===op);b.disabled=sel===null}
   $('undo').disabled=$('reset').disabled=!past.length;
-  $('lock').hidden=S.best===null;if(S.best!==null)$('lock').textContent=`Lock in ${game[S.round].all[S.best].points} points`;
+  $('lock').hidden=S.best===null;if(draw.at!==(S.best===null?-1:game[S.round].all[S.best].tier))draw();
+  if(S.best!==null)$('lock').textContent=`Take ${game[S.round].all[S.best].points} points`;
 }
 function tap(i){
   if(S.view!=='play'||!cards[i]||cards.filter(Boolean).length===1)return;
-  if(sel===null||(op===null&&sel!==i)){sel=i;beep([440],.04,'sine');return table()}
-  if(sel===i){sel=op=null;return table()}
+  if(sel===null||(op===null&&sel!==i)){sel=i;sfx('tap');return table()}
+  if(sel===i){sel=op=null;sfx('undo');return table()}
   const made=join2(cards[sel],op,cards[i]);
-  if(!made){say("You can't divide by zero.");beep([200,160],.08);return flick($('cards').children[i],'no')}
+  if(!made){say("You can't divide by zero.");sfx('oops');return flick($('cards').children[i],'no')}
   past.push(cards.slice());cards[sel]=null;cards[i]=made;sel=i;op=null;
-  beep([520+past.length*90],.06);
+  if(cards.filter(Boolean).length>1)sfx('merge',past.length);
   if(cards.filter(Boolean).length===1){sel=null;table(i);return check(made)}
   say(' ');table(i);
 }
 function check(c){
   const g=game[S.round];
-  if(c.d!==1||c.n!==g.target){say(`That makes ${show24(c)}, not ${g.target}. Undo or start over.`);beep([240,180],.1);return flick($('cards'),'no')}
+  if(c.d!==1||c.n!==g.target){say(`That makes ${show24(c)}, not ${g.target}. Undo or start over.`);sfx('oops');return flick($('cards'),'no')}
   const k=g.key[canon(c)],hit=g.all[k],best=S.best===null?null:g.all[S.best];
   if(hit.points===100)return finish(hit);
   const seen=S.found.includes(k);if(!seen)S.found.push(k);
   if(!best||hit.points>best.points)S.best=k;
-  beep(TUNES[hit.tier]);
-  say(seen?'You already found that way. Try something different.':`${TIERS[hit.tier][2]}: ${hit.points} points. Lock it in, or hunt for a rarer way.`);
+  sfx(seen?'undo':'found'+hit.tier);
+  say(seen?'You already found that way. Try something different.':`${TIERS[hit.tier][2]}! Take the ${hit.points} points, or start again to look for a rarer way.`);
   const at=S.round;setTimeout(()=>{if(S.view==='play'&&S.round===at&&cards.filter(Boolean).length===1)deck()},700);table();
 }
 function finish(hit){
   clearInterval(tick);
   S.unlocked='';
   if(hit?.points===100){finds++;put('numpkin-finds',finds);const l=LOOKS.find(l=>l.need===finds);if(l)S.unlocked=l.name}
-  if(S.mode==='pass')return passAnswer(hit);
   if(S.mode==='live')return liveAnswer(hit);
   S.done.push(hit?{n:hit.n,points:hit.points,tier:hit.tier}:{n:null,points:0,tier:-1});
   if(S.mode==='daily'){
-    put('numpkin24-'+day,{seed:S.seed,done:S.done});
+    put('numpkin24b-'+day,{seed:S.seed,done:S.done});
     if(S.done.length===ROUNDS){const st=get('numpkin-streak',{});if(st.day!==day)put('numpkin-streak',{day,n:st.day===yesterday?st.n+1:1})}
   }
   reveal();
-  if(hit){beep(TUNES[hit.tier]);if(hit.points>=70)party(hit.points===100?60:24)}else beep([300,240,180],.12);
+  if(!hit)sfx('timeup');else{sfx(hit.points===100?'found2':'lock');if(hit.points>=50)party(hit.points===100?60:24)}
+  if(S.unlocked)sfx('unlock');
 }
-function facts(g){return[`Most obvious: ${g.all[0].text}`,`Rarest: ${g.all.at(-1).text}`]}
+const facts=(g,n)=>n===g.all.length-1?'You found the rarest way!':`Rarest way: ${g.all.at(-1).text}`;
 function reveal(){
   const g=game[S.done.length-1],d=S.done.at(-1),a=g.all.find(x=>x.n===d.n);
   $('big').textContent=a?a.text:'Time’s up';
   const label=p=>a?`${TIERS[a.tier][2]} +${p}`:'No points this time';
   $('tier').textContent=label(d.points);
-  if(a&&!calm){let p=0;const t=setInterval(()=>{p=Math.min(d.points,p+5);$('tier').textContent=label(p);if(p>=d.points)clearInterval(t)},30)}
-  $('facts').innerHTML=[S.unlocked?`<b>New numpkin unlocked: ${S.unlocked}!</b>`:'',`${g.all.length} different ways to make ${g.target}`,...facts(g)].filter(Boolean).map(t=>`<p>${t}</p>`).join('');
+  if(a&&!calm){let p=0;const t=setInterval(()=>{p=Math.min(d.points,p+5);if(p%10===0)sfx('points');$('tier').textContent=label(p);if(p>=d.points)clearInterval(t)},30)}
+  $('facts').innerHTML=[S.unlocked?`<b>New numpkin unlocked: ${S.unlocked}!</b>`:'',facts(g,d.n),`There were ${g.all.length} ways to make ${g.target}.`].filter(Boolean).map(t=>`<p>${t}</p>`).join('');
   $('next').textContent=S.done.length<ROUNDS?'Next cards':'See my score';
   show('reveal');
 }
@@ -396,29 +424,11 @@ function board(list,r,canGo){
   const st=standings(list,r),last=r===ROUNDS-1,top=st.filter(p=>p.total===st[0]?.total);
   $('btitle').textContent=last?(top.length>1?`It's a tie: ${top.map(p=>p.name).join(' and ')}!`:`${top[0]?.name??'Nobody'} wins!`):`${game[r].cards.join(', ')} to make ${game[r].target}`;
   $('roomcode').hidden=$('bcopy').hidden=true;
-  $('bnote').textContent=facts(game[r])[1];
+  $('bnote').textContent=facts(game[r]);
   $('blist').innerHTML=st.map(p=>`<div>${mini(p.look)}<b>${esc(p.name)}</b><span>${p.now.n===null?'No answer':p.now.copy?`${game[r].all[p.now.n].text}, copycat! +0`:`${game[r].all[p.now.n].text}, +${p.now.points}`}</span><em>${p.total}</em></div>`).join('');
   $('bgo').hidden=false;$('bgo').disabled=!canGo;$('bgo').textContent=canGo?(last?'Play again':'Next cards'):'Waiting for the host';
   S.board='scores';S.stand=st;show('board');
-  if(last){party(70);beep(TUNES[4])}else beep(TUNES[2]);
-}
-
-// ---- one phone, passed around ----
-function passStart(n){
-  const first=$('nick').value.trim()||'Player 1';
-  S={mode:'pass',done:[],seed:newSeed(),r:0,turn:0,players:Array.from({length:n},(_,i)=>({name:i?`Player ${i+1}`:first,look:i?(look+i)%LOOKS.length:look,a:[]}))};
-  game=buildGame(S.seed);passTo();
-}
-function passTo(){
-  const p=S.players[S.turn];
-  $('btitle').textContent=`Pass the phone to ${p.name}`;$('roomcode').hidden=$('bcopy').hidden=true;
-  $('bnote').textContent=`Hand ${S.r+1} of ${ROUNDS}. Everyone gets the same cards, so no peeking!`;$('blist').innerHTML='';
-  $('bgo').hidden=false;$('bgo').disabled=false;$('bgo').textContent="I'm ready";S.board='pass';show('board');
-}
-function passAnswer(hit){
-  S.players[S.turn].a[S.r]=hit?hit.n:null;beep(hit?[523,659]:[240,180]);
-  if(++S.turn<S.players.length)return passTo();
-  board(S.players,S.r,true);
+  if(last){party(70);sfx('win')}else sfx(st.find(p=>p.me)?.now.copy?'copycat':'score');
 }
 
 // ---- live rooms ----
@@ -440,28 +450,29 @@ async function enter(code,host){
   const name=$('nick').value.trim()||'Player '+(Math.random()*90+10|0);put('numpkin-name',$('nick').value.trim());
   if(busy)return;busy=true;liveBtns();$('live').textContent=host?'Opening the room…':'Joining…';
   try{
-    const joined=await(room===p2p?room.join('numpkin24-'+code.toLowerCase(),host):room.join('numpkin24-'+code.toLowerCase()));
+    const joined=await room.join('numpkin24-'+code.toLowerCase());
     R=joined;S={mode:'live',done:[]};L={code,name,host,a:[],g:host?{k:0,seed:newSeed(),r:0,phase:'lobby',who:[]}:null};
     push();R.onPeers(sync,()=>{leave();$('live').textContent='The room closed. Try joining again.';show('party')});
     clearInterval(L.timer);L.timer=setInterval(hostCheck,1000);
     try{location.hash='room-'+code.toLowerCase()}catch{}
     $('live').textContent='';lobby();
-  }catch(e){$('live').textContent=room===p2p&&e?.message||'Could not open that room. Try again in a moment.'}finally{busy=false;liveBtns()}
+  }catch(e){$('live').textContent=room===relay&&e?.message||'Could not open that room. Try again in a moment.'}finally{busy=false;liveBtns()}
 }
 function leave(){clearInterval(L.timer);clearTimeout(hostGone);hostGone=null;R?.leave?.().catch(()=>{});R=null;L={};try{location.hash=''}catch{}}
 function sync(){
   if(!R)return;
-  const all=people(),hosts=all.filter(p=>p.g).sort((a,b)=>a.id<b.id?-1:1),top=hosts[0],me=all.find(p=>p.me);
+  const all=people(),hosts=all.filter(p=>p.g)  .sort((a,b)=>b.g.k-a.g.k||(a.id<b.id?-1:1)),top=hosts[0],me=all.find(p=>p.me);
   if(top){clearTimeout(hostGone);hostGone=null}
   if(top&&!top.me){
     if(L.host){L.host=false;push()}
     if(!L.g||top.g.k!==L.g.k||top.g.seed!==L.g.seed)return follow(top.g);
   }
   // If the host leaves, the first player left takes over
-  if(!top&&!L.host&&!hostGone)hostGone=setTimeout(()=>{
+  if(!top&&!L.host&&L.g&&!hostGone)hostGone=setTimeout(()=>{
     hostGone=null;const p=people();if(!R||p.some(x=>x.g))return;
     if(p.map(x=>x.id).sort()[0]===p.find(x=>x.me)?.id){L.host=true;L.g??={k:0,seed:newSeed(),r:0,phase:'lobby',who:[]};L.t=Date.now();push();refresh()}
   },4000);
+  if(L.count&&all.length!==L.count)sfx(all.length>L.count?'join':'bye');L.count=all.length;
   hostCheck();refresh();
 }
 function refresh(){
@@ -473,22 +484,26 @@ function setG(patch){L.g={...L.g,...patch,k:L.g.k+1};L.t=Date.now();act();push()
 function follow(g){const fresh=!L.g||g.seed!==L.g.seed;if(fresh)L.a=[];L.g=g;act();if(fresh)push()}
 function act(){
   const g=L.g;game=buildGame(g.seed);
+  if(g.phase==='play'&&g.r===0)sfx('start');
   if(g.phase==='lobby')return lobby();
   if(g.phase==='play'){while(L.a.length<g.r)L.a.push(null);const me=people().find(p=>p.me);return g.who.includes(me?.id)?startRule(g.r):waiting()}
-  clearInterval(tick);board(people().filter(p=>p.a.length||g.who.includes(p.id)),g.r,L.host);
+  clearInterval(tick);
+  // Everyone scores from the host's copy of the answers, so all screens agree
+  const ans=g.ans&&typeof g.ans==='object'?g.ans:{},all=people().filter(p=>Array.isArray(ans[p.id]));
+  board(all.map(p=>({...p,a:ans[p.id].slice(0,ROUNDS).map(n=>Number.isInteger(n)?n:null)})).sort((a,b)=>a.id<b.id?-1:1),g.r,L.host);
 }
 function hostCheck(){
   if(!R||!L.host||L.g?.phase!=='play')return;
   const inPlay=people().filter(p=>L.g.who.includes(p.id));
-  if(inPlay.every(p=>(p.me?L.a:p.a).length>L.g.r)||Date.now()-L.t>(SECS+5)*1000)setG({phase:'show'});
+  if(inPlay.every(p=>(p.me?L.a:p.a).length>L.g.r)||Date.now()-L.t>(SECS+5)*1000)setG({phase:'show',ans:Object.fromEntries(inPlay.map(p=>[p.id,p.me?L.a:p.a]))});
 }
-function liveAnswer(hit){L.a[L.g.r]=hit?hit.n:null;push();beep(hit?[523,659]:[240,180]);waiting();setTimeout(hostCheck,300)}
+function liveAnswer(hit){L.a[L.g.r]=hit?hit.n:null;push();sfx(hit?'lock':'timeup');if(hit?.points===100)party(40);waiting();setTimeout(hostCheck,300)}
 function deal(r,seed){if(seed!==L.g.seed)L.a=[];setG({phase:'play',r,seed,who:people().map(p=>p.id)})}
 function names(list,line){$('blist').innerHTML=list.map(p=>`<div>${mini(p.look)}<b>${esc(p.name)}${p.me?' (you)':''}</b><span>${line(p)}</span></div>`).join('')}
 function lobby(){
   const all=people();
   $('btitle').textContent='Room code';$('roomcode').hidden=$('bcopy').hidden=false;$('roomcode').textContent=L.code;
-  $('bnote').textContent=all.length<2?'Waiting for a friend to join…':`${all.length} players here`;
+  $('bnote').textContent=!L.g?'You are connected. Looking for the host… Check the code, and ask them to open Numpkin.':all.length<2?'Waiting for a friend to join…':`${all.length} players here`;
   names(all,p=>p.g?'Host':'Ready');
   $('bgo').hidden=false;$('bgo').disabled=!L.host||all.length<2;$('bgo').textContent=L.host?'Start game':'Waiting for the host';
   if(S.view==='board'&&S.board==='lobby')return draw();
@@ -501,79 +516,82 @@ function waiting(){
   if(S.view==='board'&&S.board==='wait')return;
   S.board='wait';show('board');
 }
-function liveNote(){$('live').textContent=room===null?'Live rooms need a signed-in Claude account that has been invited to this game. Sharing one phone works for anyone.':'';liveBtns()}
+function liveNote(){$('live').textContent=room===null?'Rooms need a signed-in Claude account that has been invited to this game.':'';liveBtns()}
 const liveBtns=()=>{$('make').disabled=$('join').disabled=!room||busy};
 
 // ---- live rooms on an ordinary website ----
-// PeerJS introduces the phones to each other, then they talk directly. The host's phone passes everyone's state around.
-const LIB='https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js',LIBHASH='sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu';
-const loadPeer=()=>window.Peer?Promise.resolve():new Promise((ok,no)=>{
-  const s=document.createElement('script');s.src=LIB;s.integrity=LIBHASH;s.crossOrigin='anonymous';s.onload=ok;s.onerror=()=>no(Error('Could not reach the room service. Check your internet.'));document.head.append(s);
-});
-const p2p={async join(name,host){
-  await loadPeer();
-  const me=Math.random().toString(36).slice(2,12),P=new Map([[me,{}]]),links=new Map(),seen=new Map();
-  let subs=[],peer,link=null,heard=Date.now(),last=Date.now(),beat,over=false,ready,fail;
+// Every phone sends its own state to a public message relay (MQTT over a secure websocket) and hears everyone else's.
+// Several relays are used at once, so a room keeps working if one is down or blocked.
+const RELAYS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/','wss://mqtt.eclipseprojects.io:443/mqtt'];
+const enc=new TextEncoder(),dec=new TextDecoder();
+function mqtt(url,topic,onReady,onText){
+  let ws,buf=new Uint8Array(0),up=false,heard=0,tries=0,closed=false,timer;
+  const str=s=>{const b=enc.encode(s);return[b.length>>8,b.length&255,...b]};
+  const pack=(type,body)=>{const len=[];let n=body.length;do{let d=n%128;n=n/128|0;len.push(n?d|128:d)}while(n);return new Uint8Array([type,...len,...body])};
+  const again=()=>{up=false;if(!closed){clearTimeout(timer);timer=setTimeout(open,Math.min(8000,800*2**tries++))}};
+  function open(){
+    clearTimeout(timer);if(closed)return;
+    try{ws=new WebSocket(url,'mqtt')}catch{return again()}
+    const w=ws;w.binaryType='arraybuffer';buf=new Uint8Array(0);heard=Date.now();
+    w.onopen=()=>w.send(pack(0x10,[...str('MQTT'),4,2,0,60,...str('nk'+Math.random().toString(36).slice(2,14))]));
+    w.onclose=()=>{if(w===ws)again()};
+    w.onmessage=e=>{
+      if(w!==ws)return;heard=Date.now();
+      const more=new Uint8Array(e.data),all=new Uint8Array(buf.length+more.length);all.set(buf);all.set(more,buf.length);buf=all;
+      for(;;){
+        let i=1,len=0,mul=1,b;do{if(i>=buf.length)return;b=buf[i++];len+=(b&127)*mul;mul*=128}while(b&128&&i<5);
+        if(buf.length<i+len)return;
+        const type=buf[0]>>4,body=buf.slice(i,i+len);buf=buf.slice(i+len);
+        if(type===2){if(body[1])return w.close();w.send(pack(0x82,[0,1,...str(topic),0]))}
+        else if(type===9){up=true;tries=0;onReady()}
+        else if(type===3&&body.length<9000)onText(dec.decode(body.slice(2+(body[0]<<8|body[1]))));
+      }
+    };
+  }
+  open();
+  return{
+    send(text){if(up&&ws.readyState===1)try{ws.send(pack(0x30,[...str(topic),...enc.encode(text)]))}catch{}},
+    // Our own messages come back to us, so silence means the line is dead
+    check(){if(Date.now()-heard>9000){const w=ws;ws=null;try{w?.close()}catch{}tries=0;open()}},
+    close(){closed=true;clearTimeout(timer);setTimeout(()=>{try{ws?.close()}catch{}},300)}
+  };
+}
+const relay={async join(name){
+  const me=Math.random().toString(36).slice(2,12),P=new Map([[me,{}]]),seen=new Map(),count=new Map();
+  let subs=[],over=false,n=Date.now(),last=Date.now(),hello,lines=[];
   const isObj=o=>o&&typeof o==='object'&&!Array.isArray(o);
   const peers=()=>[...P].map(([id,presence])=>({peer:id,sameTab:id===me,isMe:id===me,kind:'viewer',presence}));
-  const fire=()=>setTimeout(()=>{if(!over)subs.forEach(s=>s.f({peers:peers()}))},0);
-  const send=(c,m)=>{try{if(c?.open)c.send(m)}catch{}};
-  const tell=()=>{if(host){const all=[...P];links.forEach(c=>send(c,{all}))}else send(link,{id:me,p:P.get(me)})};
-  const stop=()=>{over=true;clearInterval(beat);document.removeEventListener('visibilitychange',wake);setTimeout(()=>peer?.destroy(),300)};
-  const lost=()=>{if(over)return;const s=subs;stop();s.forEach(x=>x.e?.({code:'closed'}))};
-  const wake=()=>{if(over||document.hidden)return;if(peer?.disconnected&&!peer.destroyed)peer.reconnect();heard=last=Date.now();seen.forEach((_,k)=>seen.set(k,Date.now()));tell()};
-  function dial(){
-    if(over||!peer||peer.destroyed)return;
-    if(peer.disconnected){peer.reconnect();return}
-    link?.close();const c=link=peer.connect(name,{reliable:true});
-    c.on('open',tell);
-    c.on('data',m=>{
-      if(c!==link||!isObj(m))return;
-      if(m.full)return fail(Error('That room is full.'));
-      if(m.bye)return lost();
-      if(!Array.isArray(m.all))return;
-      heard=Date.now();const mine=P.get(me);P.clear();
-      m.all.slice(0,12).forEach(x=>{if(Array.isArray(x)&&typeof x[0]==='string'&&isObj(x[1]))P.set(x[0],x[1])});
-      P.set(me,mine);ready();fire();
-    });
-  }
-  function greet(c){
-    let id=null;
-    c.on('data',m=>{
-      if(!isObj(m)||typeof m.id!=='string'||m.id===me||!isObj(m.p))return;
-      if(m.bye){links.delete(m.id);P.delete(m.id);tell();return fire()}
-      if(id===null){if(!P.has(m.id)&&P.size>=12)return send(c,{full:1});id=m.id;links.set(id,c)}
-      if(m.id!==id)return;
-      seen.set(id,Date.now());const{g,...p}=m.p; // only the host may run the game
-      const same=JSON.stringify(P.get(id))===JSON.stringify(p);P.set(id,p);
-      if(same)return;tell();fire();
-    });
-  }
+  const fire=()=>setTimeout(()=>{if(!over)subs.forEach(f=>f({peers:peers()}))},0);
+  const say=extra=>{const t=JSON.stringify({id:me,n:++n,p:P.get(me),...extra});lines.forEach(l=>l.send(t))};
+  const hear=text=>{
+    if(over)return;let m;try{m=JSON.parse(text)}catch{return}
+    if(!isObj(m)||typeof m.id!=='string'||m.id.length>20||m.id===me||!Number.isFinite(m.n)||m.n<=(count.get(m.id)??0))return;
+    if(m.bye){count.set(m.id,m.n);seen.delete(m.id);if(P.delete(m.id))fire();return}
+    if(!isObj(m.p))return;
+    const fresh=!P.has(m.id);if(fresh&&P.size>=12)return;
+    count.set(m.id,m.n);seen.set(m.id,Date.now());
+    const same=!fresh&&JSON.stringify(P.get(m.id))===JSON.stringify(m.p);P.set(m.id,m.p);
+    if(fresh){clearTimeout(hello);hello=setTimeout(say,Math.random()*250)}
+    if(!same)fire();
+  };
+  const wake=()=>{if(over||document.hidden)return;const t=Date.now();last=t;seen.forEach((_,k)=>seen.set(k,t));lines.forEach(l=>l.check());say()};
   await new Promise((ok,no)=>{
-    ready=ok;fail=no;const slow=setTimeout(()=>no(Error(host?'The room service is not answering. Try again.':'Could not connect to that room. Try again, or switch between wifi and mobile data.')),20000);
-    ready=()=>{clearTimeout(slow);ok()};
-    peer=host?new Peer(name):new Peer();
-    peer.on('open',()=>host?ready():dial());
-    peer.on('connection',c=>host?greet(c):c.close());
-    peer.on('disconnected',()=>{if(!over&&!document.hidden)setTimeout(()=>{if(!over&&peer.disconnected&&!peer.destroyed)peer.reconnect()},1500)});
-    peer.on('error',e=>no(Error(e.type==='peer-unavailable'?'No room with that code. Check it with your friend, and ask them to keep the game open.':e.type==='unavailable-id'?'That code is in use. Tap Start again.':'Could not connect. Try again in a moment.')));
-  }).catch(e=>{stop();throw e});
+    const slow=setTimeout(()=>{lines.forEach(l=>l.close());no(Error('Could not reach the room service. Try switching between wifi and mobile data.'))},12000);
+    lines=RELAYS.map(u=>mqtt(u,'numpkin24/rooms/'+name,()=>{clearTimeout(slow);ok();say()},hear));
+  });
   document.addEventListener('visibilitychange',wake);
-  beat=setInterval(()=>{
-    const t=Date.now();if(t-last>8000){heard=t;seen.forEach((_,k)=>seen.set(k,t))}last=t; // this phone was asleep
-    if(host){let gone=false;seen.forEach((at,id)=>{if(t-at>25000){seen.delete(id);links.delete(id);P.delete(id);gone=true}});if(gone)fire()}
-    else if(t-heard>60000)return lost();
-    else if(t-heard>9000&&(t-(link?.tried??0)>7000)){dial();if(link)link.tried=t}
-    tell();
+  const beat=setInterval(()=>{
+    const t=Date.now();if(t-last>8000)seen.forEach((_,k)=>seen.set(k,t));last=t; // this phone was asleep
+    let gone=false;seen.forEach((at,id)=>{if(t-at>20000){seen.delete(id);P.delete(id);gone=true}});if(gone)fire();
+    lines.forEach(l=>l.check());say();
   },2500);
   return{name,peers,
-    onPeers:(f,e)=>{subs.push({f,e});fire()},
-    presence:async patch=>{const o={...P.get(me),...patch};for(const k in o)if(o[k]===null)delete o[k];P.set(me,o);tell();fire()},
-    leave:async()=>{if(over)return;if(host)links.forEach(c=>send(c,{bye:1}));else send(link,{id:me,p:{},bye:1});subs=[];stop()}};
+    onPeers:f=>{subs.push(f);fire()},
+    presence:async patch=>{const o={...P.get(me),...patch};for(const k in o)if(o[k]===null)delete o[k];P.set(me,o);say();fire()},
+    leave:async()=>{if(over)return;say({bye:1,p:{}});over=true;subs=[];clearInterval(beat);document.removeEventListener('visibilitychange',wake);lines.forEach(l=>l.close())}};
 }};
 
 // ---- the hill ----
-const BANDS=[.36,.22,.16,.13,.13];
 function draw(){
   const svg=$('scene');
   svg.style.display=S.view==='party'?'none':'';
@@ -586,18 +604,18 @@ function draw(){
     [[-2.1,.5],[2.1,.5],[-1.35,.36],[1.4,.4]].forEach(([dx,k])=>o+=pk(W/2+dx*r*1.02,base+6,r*k,CROWD));
     o+=`<g ${lock?'opacity=".45"':''}>${pk(W/2,base+14,r,l,{you:!svg.dataset.seen})}</g>`;svg.dataset.seen=1;
   }else if(S.view==='board'){
-    const list=(S.mode==='live'?(S.board==='scores'?S.stand:people()):S.board==='pass'?[S.players[S.turn]]:S.stand).slice(0,6),n=list.length,r=Math.min(H*.24,W/(n*2.5),54);
+    const list=(S.mode==='live'?(S.board==='scores'?S.stand:people()):S.stand).slice(0,6),n=list.length,r=Math.min(H*.24,W/(n*2.5),54);
     list.forEach((p,i)=>o+=pk(W/2+(i-(n-1)/2)*r*2.3,base+8,S.board==='scores'&&i===0?r*1.15:r,LOOKS[p.look],{wow:S.board==='scores'&&i===0}));
   }else{
-    const g=S.view==='reveal'&&game[S.done.length-1],you=g?S.done.at(-1):null;
-    const share=[0,1,2,3,4].map(t=>g?sum(g.all.filter(a=>a.tier===t).map(a=>a.share)):[.52,.24,.15,.09,0][t]);
-    const pad=Math.max(8,(W-760)/2),w=W-pad*2,r=Math.min(20,H/13,w*.36/8.4);let x0=pad;
-    BANDS.forEach((b,t)=>{
-      const bw=b*w,mid=x0+bw/2;let left=Math.round(share[t]*26),y=base+3,row=Math.max(1,Math.floor(bw/(r*2.05))),full=row;
-      while(left>0&&y>r*2.4){const c=Math.min(row,left);for(let i=0;i<c;i++)o+=pk(mid+(i-(c-1)/2)*r*2.05,y,r,CROWD,{wow:you&&you.points>=70});left-=c;y-=r*1.75;row=row>1?row-1:full>2?2:1}
-      if(you&&you.tier===t){const Q=Math.max(r*1.5,22);o+=pk(Math.min(mid,W-Q-8),Math.max(Q*2.2,y+2),Q,LOOKS[look],{you:1,wow:you.points===100})}
-      o+=`<rect x="${mid-19}" y="${H-26}" width="38" height="20" rx="10" fill="#2c1d5a"/><text x="${mid}" y="${H-11}">${TIERS[t][1]}</text>`;x0+=bw;
+    // Three steps up the hill. Your numpkin stands on the best one you've reached.
+    const at=S.view==='play'?(S.best==null?-1:game[S.round].all[S.best].tier):S.view==='reveal'?S.done.at(-1).tier:-1;
+    const pad=Math.max(12,(W-620)/2),w=W-pad*2,sw=w*.265,ground=H-6,r=Math.min(H*.115,30),hs=[.27,.4,.53];
+    TIERS.forEach((t,i)=>{
+      const x=pad+w*.205+i*sw,h=H*hs[i],on=i===at,ink=on?'#21123f':'#fff4cf';
+      o+=`<path d="M${x} ${H}V${ground-h+14}Q${x} ${ground-h} ${x+14} ${ground-h}H${x+sw-20}Q${x+sw-6} ${ground-h} ${x+sw-6} ${ground-h+14}V${H}Z" fill="${on?'#ffcb1f':['#4a3190','#5c3fae','#7150cc'][i]}"/><text x="${x+sw/2-3}" y="${ground-h+19}" style="fill:${ink}">${t[2]}</text><text x="${x+sw/2-3}" y="${ground-h+37}" style="fill:${ink};font-size:17px;font-weight:900">${t[1]}</text>`;
     });
+    const hop=draw.at!==at;draw.at=at;
+    o+=pk(at<0?pad+w*.1:pad+w*.205+at*sw+sw/2-3,at<0?ground:ground-H*hs[at]+3,r,LOOKS[look],{you:hop&&at>=0,wow:at===2});
   }
   svg.innerHTML=o;
 }
@@ -605,7 +623,7 @@ function draw(){
 // ---- buttons ----
 function home(){
   if(R)leave();clearInterval(tick);S={view:'start',mode:'',done:[]};peek=look;
-  const old=get('numpkin24-'+day,null);$('daily').textContent=!old?"Play today's five":old.done.length<ROUNDS?"Continue today's five":"See today's score";
+  const old=get('numpkin24b-'+day,null);$('daily').textContent=!old?"Play today's five":old.done.length<ROUNDS?"Continue today's five":"See today's score";
   paint();show('start');
 }
 function paint(){
@@ -614,19 +632,20 @@ function paint(){
 }
 function turn(d){
   peek=(peek+d+LOOKS.length)%LOOKS.length;if(finds>=LOOKS[peek].need){look=peek;put('numpkin-look',look)}
-  beep([500+peek*60],.05,'sine');delete $('scene').dataset.seen;paint();draw();
+  sfx('merge',peek);delete $('scene').dataset.seen;paint();draw();
 }
 $('ops').innerHTML=[['+','Plus'],['−','Minus'],['×','Times'],['÷','Divide']].map(([o,n])=>`<button data-o="${o}" aria-label="${n}">${o}</button>`).join('');
 $('cards').onclick=e=>{const b=e.target.closest('button');if(b)tap(+b.dataset.i)};
-$('ops').onclick=e=>{const b=e.target.closest('button');if(b&&sel!==null){op=op===b.dataset.o?null:b.dataset.o;beep([600],.04,'sine');table()}};
-$('undo').onclick=()=>{if(past.length){cards=past.pop();sel=op=null;table()}};
-$('reset').onclick=deck;
+$('ops').onclick=e=>{const b=e.target.closest('button');if(b&&sel!==null){op=op===b.dataset.o?null:b.dataset.o;sfx('sign');table()}};
+$('undo').onclick=()=>{if(past.length){cards=past.pop();sel=op=null;sfx('undo');table()}};
+$('reset').onclick=()=>{sfx('shuffle');deck()};
 $('lock').onclick=()=>{if(S.best!==null)finish(game[S.round].all[S.best])};
 $('prev').onclick=()=>turn(-1);$('nxt').onclick=()=>turn(1);
 $('home').onclick=home;
-$('snd').onclick=()=>{sound=!sound;put('numpkin-sound',sound);header();beep([523,784])};
+$('snd').onclick=()=>{sound=!sound;put('numpkin-sound',sound);header();sfx('found0')};
+addEventListener('click',e=>{const b=e.target.closest?.('button');if(b&&!b.closest('#cards,#ops')&&!['snd','prev','nxt','undo','reset','lock'].includes(b.id))sfx('click')});
 $('daily').onclick=()=>{
-  const old=get('numpkin24-'+day,null);if(!old)return begin('daily',day);
+  const old=get('numpkin24b-'+day,null);if(!old)return begin('daily',day);
   S={mode:'daily',seed:day,done:old.done};game=buildGame(day);S.done.length<ROUNDS?startRule(S.done.length):end();
 };
 $('practice').onclick=$('again').onclick=()=>begin('practice',newSeed());
@@ -634,13 +653,7 @@ $('next').onclick=()=>S.done.length<ROUNDS?startRule(S.done.length):end();
 $('friends').onclick=()=>{if(room!==undefined)liveNote();show('party')};
 $('make').onclick=()=>enter(Array.from({length:4},()=>'BCDFGHJKLMNPRSTVWXZ'[Math.random()*19|0]).join(''),true);
 $('join').onclick=()=>enter($('code').value,false);
-$('count').onclick=e=>{const b=e.target.closest('button');if(b)passStart(+b.dataset.n)};
 $('bgo').onclick=()=>{
-  if(S.mode==='pass'){
-    if(S.board==='pass')return startRule(S.r);
-    if(S.r===ROUNDS-1){S.players.forEach(p=>p.a=[]);S.seed=newSeed();game=buildGame(S.seed);S.r=0}else S.r++;
-    S.turn=0;return passTo();
-  }
   if(!L.host)return;
   if(L.g.phase==='lobby')deal(0,L.g.seed);else if(L.g.r===ROUNDS-1)deal(0,newSeed());else deal(L.g.r+1,L.g.seed);
 };
@@ -663,12 +676,11 @@ const boot=d=>{
     S=s;S.done??=[];game=buildGame(S.seed);
     if(s.view==='play'){const e=S.ends,b=S.best,f=S.found;startRule(S.round);S.ends=e;S.best=b??null;S.found=f||[];table()}
     else if(s.view==='reveal')reveal();else if(s.view==='end')end();
-    else if(s.mode==='pass'&&s.view==='board')S.board==='pass'?passTo():board(S.players,S.r,true);
   }
 };
 hot?.ready?hot.ready(boot):boot(hot?.data);
 room=undefined;$('make').disabled=$('join').disabled=true;$('live').textContent='Connecting live rooms…';
-Promise.resolve(window.claude?window.claude.use?.('room')??null:p2p).catch(()=>null).then(r=>{
+Promise.resolve(window.claude?window.claude.use?.('room')??null:relay).catch(()=>null).then(r=>{
   room=r||null;$('live').textContent='';liveNote();
   if(room&&want&&S.view==='start'){$('code').value=want.toUpperCase();show('party');$('live').textContent='Add your name, then tap Join.'}
 });
